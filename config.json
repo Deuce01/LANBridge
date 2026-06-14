@@ -1,0 +1,41 @@
+{
+  "port": 8080,
+  "maxFileSizeMB": 2048,
+  "routes": [
+    {
+      "label": "Documents",
+      "extensions": [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv", ".odt"],
+      "destination": "C:\\Users\\ELITEBOOK 810\\Documents\\LANBridge"
+    },
+    {
+      "label": "Videos",
+      "extensions": [".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm", ".m4v"],
+      "destination": "C:\\Users\\ELITEBOOK 810\\Videos\\LANBridge"
+    },
+    {
+      "label": "Pictures",
+      "extensions": [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".ico", ".tiff", ".heic", ".heif"],
+      "destination": "C:\\Users\\ELITEBOOK 810\\Pictures\\LANBridge"
+    },
+    {
+      "label": "Music",
+      "extensions": [".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a", ".wma"],
+      "destination": "C:\\Users\\ELITEBOOK 810\\Music\\LANBridge"
+    },
+    {
+      "label": "APKs",
+      "extensions": [".apk", ".aab"],
+      "destination": "C:\\Users\\ELITEBOOK 810\\Downloads\\LANBridge\\APKs"
+    },
+    {
+      "label": "Archives",
+      "extensions": [".zip", ".rar", ".7z", ".tar", ".gz", ".bz2"],
+      "destination": "C:\\Users\\ELITEBOOK 810\\Downloads\\LANBridge\\Archives"
+    },
+    {
+      "label": "Downloads",
+      "extensions": ["*"],
+      "destination": "C:\\Users\\ELITEBOOK 810\\Downloads\\LANBridge"
+    }
+  ]
+}

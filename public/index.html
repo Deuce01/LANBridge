@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LANBridge — Local Transfer Hub</title>
+  <meta name="description" content="Zero-prompt, bi-directional LAN file and clipboard transfer. No internet required." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ─── Reset & Tokens ─────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:           #080c14;
+      --surface:      #0f1724;
+      --surface2:     #151f32;
+      --border:       rgba(99, 179, 237, 0.12);
+      --border-glow:  rgba(99, 179, 237, 0.45);
+      --accent:       #3b82f6;
+      --accent2:      #60a5fa;
+      --accent-glow:  rgba(59, 130, 246, 0.35);
+      --green:        #10b981;
+      --green-glow:   rgba(16, 185, 129, 0.3);
+      --yellow:       #f59e0b;
+      --red:          #ef4444;
+      --text:         #e2e8f0;
+      --text-dim:     #94a3b8;
+      --text-faint:   #475569;
+      --radius:       14px;
+      --radius-sm:    8px;
+      --shadow:       0 8px 32px rgba(0,0,0,0.5);
+      --font:         'Inter', system-ui, sans-serif;
+      --mono:         'JetBrains Mono', monospace;
+      --transition:   0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* ─── Background Mesh ────────────────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 20% 10%, rgba(59,130,246,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 80%, rgba(16,185,129,0.06) 0%, transparent 55%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ─── Layout ─────────────────────────────────────────────────────────── */
+    #app {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      grid-template-columns: 1fr;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 0 20px 32px;
+    }
+
+    /* ─── Header ─────────────────────────────────────────────────────────── */
+    header {
+      padding: 28px 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-icon {
+      width: 40px;
+      height: 40px;
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 20px var(--accent-glow);
+      flex-shrink: 0;
+    }
+
+    .logo-icon svg { display: block; }
+
+    .logo-text h1 {
+      font-size: 1.3rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, var(--accent2), #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .logo-text p {
+      font-size: 0.72rem;
+      color: var(--text-faint);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* ─── Connection Pill ────────────────────────────────────────────────── */
+    #conn-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-dim);
+      transition: var(--transition);
+      cursor: default;
+    }
+
+    #conn-pill.connected {
+      border-color: var(--green-glow);
+      color: var(--green);
+    }
+
+    #conn-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-faint);
+      transition: var(--transition);
+    }
+
+    #conn-pill.connected #conn-dot {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.6; transform: scale(0.85); }
+    }
+
+    #peers-badge {
+      background: rgba(59,130,246,0.15);
+      color: var(--accent2);
+      border-radius: 999px;
+      padding: 1px 8px;
+      font-size: 0.7rem;
+      font-weight: 600;
+    }
+
+    /* ─── Main Content ───────────────────────────────────────────────────── */
+    main {
+      padding: 28px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* ─── Drop Zone ──────────────────────────────────────────────────────── */
+    #drop-zone {
+      position: relative;
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 60px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: var(--transition);
+      overflow: hidden;
+    }
+
+    #drop-zone::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 70% 60% at 50% 50%, rgba(59,130,246,0.07) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+    }
+
+    #drop-zone:hover::before,
+    #drop-zone.drag-over::before { opacity: 1; }
+
+    #drop-zone:hover,
+    #drop-zone.drag-over {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-glow), var(--shadow);
+    }
+
+    #drop-zone.drag-over {
+      transform: scale(1.01);
+      border-style: solid;
+    }
+
+    #drop-zone.uploading { pointer-events: none; opacity: 0.8; }
+
+    .drop-icon {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 14px;
+      background: rgba(59,130,246,0.1);
+      border: 1px solid rgba(59,130,246,0.2);
+      transition: transform var(--transition), background var(--transition);
+    }
+
+    .drop-icon svg { display: block; transition: transform var(--transition); }
+
+    #drop-zone:hover .drop-icon,
+    #drop-zone.drag-over .drop-icon {
+      transform: translateY(-5px);
+      background: rgba(59,130,246,0.18);
+    }
+
+    #drop-zone:hover .drop-icon svg,
+    #drop-zone.drag-over .drop-icon svg {
+      transform: translateY(-2px);
+    }
+
+    #drop-zone h2 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 8px;
+      letter-spacing: -0.01em;
+    }
+
+    #drop-zone p {
+      color: var(--text-dim);
+      font-size: 0.88rem;
+    }
+
+    #drop-zone .browse-btn {
+      display: inline-block;
+      margin-top: 20px;
+      padding: 10px 28px;
+      background: linear-gradient(135deg, var(--accent), #6366f1);
+      border-radius: 999px;
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.85rem;
+      border: none;
+      cursor: pointer;
+      transition: var(--transition);
+      letter-spacing: 0.01em;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    #drop-zone .browse-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px var(--accent-glow);
+    }
+
+    #file-input { display: none; }
+
+    /* ─── Progress Bar ───────────────────────────────────────────────────── */
+    #progress-wrap {
+      display: none;
+      margin-top: 20px;
+      text-align: left;
+    }
+
+    #progress-wrap.visible { display: block; }
+
+    #progress-label {
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    #progress-bar-track {
+      height: 6px;
+      background: var(--surface2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    #progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #8b5cf6);
+      border-radius: 999px;
+      transition: width 0.15s ease;
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    /* ─── Cards Row (Stats) ──────────────────────────────────────────────── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: var(--transition);
+    }
+
+    .stat-card:hover { border-color: var(--border-glow); }
+
+    .stat-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-faint);
+      font-weight: 500;
+    }
+
+    .stat-value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text);
+      font-family: var(--mono);
+      letter-spacing: -0.02em;
+    }
+
+    .stat-value.green { color: var(--green); }
+    .stat-value.blue  { color: var(--accent2); }
+
+    /* ─── Clipboard Panel ────────────────────────────────────────────────── */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-title {
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-title span { font-size: 1rem; }
+
+    .panel-action {
+      font-size: 0.75rem;
+      color: var(--accent2);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      transition: var(--transition);
+      font-family: var(--font);
+    }
+
+    .panel-action:hover { background: rgba(59,130,246,0.12); }
+
+    /* ─── Clipboard Textarea ─────────────────────────────────────────────── */
+    #clipboard-area {
+      width: 100%;
+      min-height: 100px;
+      background: transparent;
+      border: none;
+      outline: none;
+      resize: vertical;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      line-height: 1.7;
+      padding: 16px 18px;
+      caret-color: var(--accent);
+    }
+
+    #clipboard-area::placeholder { color: var(--text-faint); }
+
+    .clipboard-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .clipboard-status {
+      font-size: 0.72rem;
+      color: var(--text-faint);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .clipboard-status.syncing { color: var(--accent2); }
+    .clipboard-status.synced  { color: var(--green); }
+
+    /* ─── Activity Feed ──────────────────────────────────────────────────── */
+    #feed-list {
+      list-style: none;
+      max-height: 340px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--surface2) transparent;
+    }
+
+    #feed-list:empty::after {
+      content: 'No transfers yet — drop files or sync clipboard to see activity here.';
+      display: block;
+      text-align: center;
+      padding: 32px 24px;
+      color: var(--text-faint);
+      font-size: 0.83rem;
+    }
+
+    .feed-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      animation: slide-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+      transition: background var(--transition);
+    }
+
+    .feed-item:last-child { border-bottom: none; }
+    .feed-item:hover { background: var(--surface2); }
+
+    @keyframes slide-in {
+      from { opacity: 0; transform: translateY(-12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .feed-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .feed-icon svg { display: block; }
+
+    .feed-icon.type-doc     { background: rgba(59,130,246,0.15);  }
+    .feed-icon.type-video   { background: rgba(139,92,246,0.15);  }
+    .feed-icon.type-image   { background: rgba(244,114,182,0.15); }
+    .feed-icon.type-audio   { background: rgba(251,191,36,0.15);  }
+    .feed-icon.type-archive { background: rgba(251,113,133,0.15); }
+    .feed-icon.type-apk     { background: rgba(52,211,153,0.15);  }
+    .feed-icon.type-clip    { background: rgba(99,102,241,0.15);  }
+    .feed-icon.type-other   { background: rgba(148,163,184,0.1);  }
+
+    .feed-body { flex: 1; min-width: 0; }
+
+    .feed-name {
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .feed-meta {
+      font-size: 0.72rem;
+      color: var(--text-faint);
+      margin-top: 2px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .feed-meta .tag {
+      background: var(--surface2);
+      border-radius: 4px;
+      padding: 1px 7px;
+      font-family: var(--mono);
+    }
+
+    .feed-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .feed-direction {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .feed-direction.incoming {
+      background: rgba(16,185,129,0.12);
+      color: var(--green);
+    }
+
+    .feed-direction.outgoing {
+      background: rgba(59,130,246,0.12);
+      color: var(--accent2);
+    }
+
+    .feed-direction.clip {
+      background: rgba(99,102,241,0.12);
+      color: #a78bfa;
+    }
+
+    .feed-time {
+      font-size: 0.68rem;
+      color: var(--text-faint);
+      font-family: var(--mono);
+    }
+
+    .feed-dl-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      border-radius: var(--radius-sm);
+      padding: 4px 10px;
+      font-size: 0.72rem;
+      cursor: pointer;
+      font-family: var(--font);
+      transition: var(--transition);
+      margin-top: 4px;
+    }
+
+    .feed-dl-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent2);
+      background: rgba(59,130,246,0.08);
+    }
+
+    /* ─── Toast Notifications ────────────────────────────────────────────── */
+    #toast-rack {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 9999;
+    }
+
+    .toast {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 18px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow);
+      font-size: 0.82rem;
+      color: var(--text);
+      max-width: 320px;
+      animation: toast-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+
+    .toast.success { border-left: 3px solid var(--green); }
+    .toast.info    { border-left: 3px solid var(--accent); }
+    .toast.warn    { border-left: 3px solid var(--yellow); }
+    .toast.error   { border-left: 3px solid var(--red); }
+
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateX(20px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes toast-out {
+      from { opacity: 1; transform: translateX(0); max-height: 80px; }
+      to   { opacity: 0; transform: translateX(20px); max-height: 0; padding: 0; margin: 0; }
+    }
+
+    .toast.removing { animation: toast-out 0.3s ease forwards; }
+
+    /* ─── Footer ─────────────────────────────────────────────────────────── */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 14px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: var(--text-faint);
+    }
+
+    .footer-url {
+      font-family: var(--mono);
+      color: var(--accent2);
+    }
+
+    /* ─── Responsive ─────────────────────────────────────────────────────── */
+    @media (max-width: 600px) {
+      #app { padding: 0 14px 24px; }
+
+      .stats-row { grid-template-columns: 1fr 1fr; }
+      .stats-row .stat-card:last-child { grid-column: 1 / -1; }
+
+      #drop-zone { padding: 44px 20px; }
+      .drop-icon { font-size: 2.8rem; }
+      header { flex-wrap: wrap; gap: 12px; }
+    }
+
+    /* ─── Scrollbar ──────────────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 999px; }
+  </style>
+</head>
+
+<body>
+<div id="app">
+
+  <!-- ── Header ─────────────────────────────────────────────────────────── -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <!-- Network / bridge icon -->
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="7" height="7" rx="1"/>
+          <rect x="15" y="3" width="7" height="7" rx="1"/>
+          <rect x="8" y="14" width="8" height="7" rx="1"/>
+          <line x1="5.5" y1="10" x2="5.5" y2="14" />
+          <line x1="5.5" y1="14" x2="12" y2="14" />
+          <line x1="18.5" y1="10" x2="18.5" y2="14" />
+          <line x1="18.5" y1="14" x2="16" y2="14" />
+        </svg>
+      </div>
+      <div class="logo-text">
+        <h1>LANBridge</h1>
+        <p>Local Network Transfer Hub</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div id="conn-pill">
+        <div id="conn-dot"></div>
+        <span id="conn-label">Connecting…</span>
+        <span id="peers-badge" style="display:none"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── Main ───────────────────────────────────────────────────────────── -->
+  <main>
+
+    <!-- Drop Zone -->
+    <div id="drop-zone" role="button" tabindex="0" aria-label="File drop zone">
+      <div class="drop-icon">
+        <!-- Upload arrow -->
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <h2>Drop Files Here</h2>
+      <p>Any device on the same Wi-Fi can drop files.<br>They'll be routed to the right folder automatically.</p>
+      <div id="progress-wrap">
+        <div id="progress-label">
+          <span id="progress-filename">Uploading…</span>
+          <span id="progress-pct">0%</span>
+        </div>
+        <div id="progress-bar-track">
+          <div id="progress-bar-fill"></div>
+        </div>
+      </div>
+      <button class="browse-btn" id="browse-btn" type="button">Browse Files</button>
+      <input type="file" id="file-input" multiple />
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">Files Sent</div>
+        <div class="stat-value blue" id="stat-sent">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Files Received</div>
+        <div class="stat-value green" id="stat-recv">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Data Transferred</div>
+        <div class="stat-value" id="stat-bytes">0 B</div>
+      </div>
+    </div>
+
+    <!-- Clipboard Sync -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="4" rx="1"/>
+            <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/>
+            <line x1="8" y1="12" x2="16" y2="12"/>
+            <line x1="8" y1="16" x2="13" y2="16"/>
+          </svg>
+          Clipboard Sync
+        </div>
+        <button class="panel-action" id="clip-copy-btn" type="button">Copy All</button>
+      </div>
+      <textarea
+        id="clipboard-area"
+        placeholder="Paste text, URLs, or notes here — they'll sync to every open LANBridge tab instantly…"
+        spellcheck="false"
+        aria-label="Clipboard sync area"
+      ></textarea>
+      <div class="clipboard-footer">
+        <div class="clipboard-status" id="clip-status">
+          <span>●</span> Idle
+        </div>
+        <div style="font-size:0.7rem; color:var(--text-faint)">Syncs in real-time via WebSocket</div>
+      </div>
+    </div>
+
+    <!-- Activity Feed -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+          Activity Feed
+        </div>
+        <button class="panel-action" id="clear-feed-btn" type="button">Clear</button>
+      </div>
+      <ul id="feed-list" aria-label="Transfer activity feed"></ul>
+    </div>
+
+  </main>
+
+  <!-- ── Footer ─────────────────────────────────────────────────────────── -->
+  <footer>
+    <div>LANBridge &mdash; Pure LAN, Zero Internet</div>
+    <div class="footer-url" id="footer-url"></div>
+  </footer>
+
+</div>
+
+<!-- Toast Rack -->
+<div id="toast-rack" aria-live="polite"></div>
+
+<!-- ─── JavaScript ───────────────────────────────────────────────────────── -->
+<script>
+'use strict';
+
+// ─── State ──────────────────────────────────────────────────────────────────
+const state = {
+  ws:          null,
+  connected:   false,
+  clientId:    null,
+  peers:       0,
+  sentCount:   0,
+  recvCount:   0,
+  totalBytes:  0,
+  feedItems:   [],        // max 20
+  clipDebounce: null,
+  wsReconnectTimer: null,
+  wsReconnectDelay: 1500,
+};
+
+// ─── DOM refs ────────────────────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+
+const dropZone      = $('drop-zone');
+const fileInput     = $('file-input');
+const browseBtn     = $('browse-btn');
+const progressWrap  = $('progress-wrap');
+const progressFill  = $('progress-bar-fill');
+const progressLabel = $('progress-filename');
+const progressPct   = $('progress-pct');
+const connPill      = $('conn-pill');
+const connDot       = $('conn-dot');
+const connLabel     = $('conn-label');
+const peersBadge    = $('peers-badge');
+const clipArea      = $('clipboard-area');
+const clipStatus    = $('clip-status');
+const clipCopyBtn   = $('clip-copy-btn');
+const feedList      = $('feed-list');
+const statSent      = $('stat-sent');
+const statRecv      = $('stat-recv');
+const statBytes     = $('stat-bytes');
+const footerUrl     = $('footer-url');
+
+// ─── Init ────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  footerUrl.textContent = window.location.host;
+  connectWS();
+  bindDropZone();
+  bindClipboard();
+  bindBrowse();
+  bindClearFeed();
+});
+
+// ─── WebSocket ───────────────────────────────────────────────────────────────
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const url   = `${proto}//${location.host}`;
+
+  state.ws = new WebSocket(url);
+
+  state.ws.addEventListener('open', () => {
+    state.connected = true;
+    state.wsReconnectDelay = 1500;
+    setConnUI(true);
+    console.log('[WS] Connected');
+  });
+
+  state.ws.addEventListener('message', (evt) => {
+    let msg;
+    try { msg = JSON.parse(evt.data); } catch { return; }
+    handleWsMessage(msg);
+  });
+
+  state.ws.addEventListener('close', () => {
+    state.connected = false;
+    setConnUI(false);
+    scheduleReconnect();
+  });
+
+  state.ws.addEventListener('error', () => {
+    state.ws.close();
+  });
+}
+
+function scheduleReconnect() {
+  clearTimeout(state.wsReconnectTimer);
+  connLabel.textContent = `Reconnecting in ${Math.round(state.wsReconnectDelay / 1000)}s…`;
+  state.wsReconnectTimer = setTimeout(() => {
+    state.wsReconnectDelay = Math.min(state.wsReconnectDelay * 1.5, 15000);
+    connectWS();
+  }, state.wsReconnectDelay);
+}
+
+function handleWsMessage(msg) {
+  switch (msg.type) {
+    case 'welcome':
+      state.clientId = msg.clientId;
+      updatePeers(msg.peers);
+      break;
+
+    case 'peers':
+      updatePeers(msg.count);
+      break;
+
+    case 'file':
+      onRemoteFile(msg);
+      break;
+
+    case 'clipboard':
+      onRemoteClipboard(msg);
+      break;
+
+    case 'pong':
+      // heartbeat acknowledged
+      break;
+  }
+}
+
+function wsSend(payload) {
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+    state.ws.send(JSON.stringify(payload));
+  }
+}
+
+// ─── Connection UI ────────────────────────────────────────────────────────────
+function setConnUI(connected) {
+  connPill.classList.toggle('connected', connected);
+  connLabel.textContent = connected ? 'Connected' : 'Offline';
+  if (!connected) {
+    peersBadge.style.display = 'none';
+  }
+}
+
+function updatePeers(count) {
+  state.peers = count;
+  if (count > 1) {
+    peersBadge.style.display = '';
+    peersBadge.textContent = `${count} devices`;
+  } else {
+    peersBadge.style.display = 'none';
+  }
+}
+
+// ─── Drop Zone ───────────────────────────────────────────────────────────────
+function bindDropZone() {
+  dropZone.addEventListener('dragenter', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragover',  (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', (e) => {
+    if (!dropZone.contains(e.relatedTarget)) dropZone.classList.remove('drag-over');
+  });
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length) uploadFiles(files);
+  });
+
+  dropZone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') fileInput.click();
+  });
+}
+
+function bindBrowse() {
+  browseBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    fileInput.click();
+  });
+  fileInput.addEventListener('change', () => {
+    const files = Array.from(fileInput.files);
+    if (files.length) uploadFiles(files);
+    fileInput.value = '';
+  });
+}
+
+// ─── File Upload ─────────────────────────────────────────────────────────────
+async function uploadFiles(files) {
+  dropZone.classList.add('uploading');
+  progressWrap.classList.add('visible');
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    progressLabel.textContent = file.name;
+    await uploadOne(file);
+  }
+
+  progressWrap.classList.remove('visible');
+  progressFill.style.width = '0%';
+  dropZone.classList.remove('uploading');
+}
+
+function uploadOne(file) {
+  return new Promise((resolve) => {
+    const xhr  = new XMLHttpRequest();
+    const form = new FormData();
+    form.append('file', file, file.name);
+
+    xhr.open('POST', '/upload');
+
+    xhr.upload.addEventListener('progress', (e) => {
+      if (!e.lengthComputable) return;
+      const pct = Math.round((e.loaded / e.total) * 100);
+      progressFill.style.width = pct + '%';
+      progressPct.textContent  = pct + '%';
+    });
+
+    xhr.addEventListener('load', () => {
+      if (xhr.status === 200) {
+        state.sentCount++;
+        state.totalBytes += file.size;
+        updateStats();
+        toast(`Sent: ${file.name}`, 'success');
+        addFeedItem({
+          type:      'file',
+          name:      file.name,
+          size:      file.size,
+          label:     guessLabel(file.name),
+          direction: 'outgoing',
+          timestamp: Date.now(),
+        });
+      } else {
+        toast(`Upload failed: ${file.name}`, 'error');
+      }
+      resolve();
+    });
+
+    xhr.addEventListener('error', () => {
+      toast(`Network error uploading: ${file.name}`, 'error');
+      resolve();
+    });
+
+    xhr.send(form);
+  });
+}
+
+// ─── Remote File (from WS broadcast) ─────────────────────────────────────────
+function onRemoteFile(msg) {
+  state.recvCount++;
+  state.totalBytes += (msg.size || 0);
+  updateStats();
+
+  addFeedItem({
+    type:      'file',
+    name:      msg.name,
+    size:      msg.size,
+    label:     msg.label,
+    direction: 'incoming',
+    path:      msg.path,
+    duration:  msg.duration,
+    timestamp: msg.timestamp || Date.now(),
+  });
+
+  toast(`Received: ${msg.name} → ${msg.label}`, 'success');
+}
+
+// ─── Clipboard Sync ───────────────────────────────────────────────────────────
+function bindClipboard() {
+  clipArea.addEventListener('input', () => {
+    clearTimeout(state.clipDebounce);
+    setClipStatus('syncing');
+
+    state.clipDebounce = setTimeout(() => {
+      wsSend({ type: 'clipboard', text: clipArea.value });
+      setClipStatus('synced');
+      setTimeout(() => setClipStatus('idle'), 2000);
+    }, 350);
+  });
+
+  clipCopyBtn.addEventListener('click', () => {
+    if (!clipArea.value) return;
+    navigator.clipboard.writeText(clipArea.value).then(() => {
+      toast('Copied to clipboard', 'info');
+    });
+  });
+}
+
+function onRemoteClipboard(msg) {
+  // Only update if content is actually different (avoid cursor jump)
+  if (clipArea.value === msg.text) return;
+  clipArea.value = msg.text;
+  setClipStatus('synced');
+  setTimeout(() => setClipStatus('idle'), 2000);
+
+  addFeedItem({
+    type:      'clip',
+    name:      truncate(msg.text, 60) || '(empty)',
+    direction: 'incoming',
+    timestamp: Date.now(),
+  });
+}
+
+function setClipStatus(state) {
+  clipStatus.className = 'clipboard-status ' + state;
+  const map = { idle: '● Idle', syncing: '⟳ Syncing…', synced: '✓ Synced' };
+  clipStatus.innerHTML = `<span>${map[state]?.split(' ')[0]}</span> ${map[state]?.split(' ').slice(1).join(' ')}`;
+}
+
+// ─── Activity Feed ────────────────────────────────────────────────────────────
+function addFeedItem(item) {
+  state.feedItems.unshift(item);
+  if (state.feedItems.length > 20) state.feedItems.pop();
+  renderFeed();
+}
+
+function renderFeed() {
+  feedList.innerHTML = '';
+  for (const item of state.feedItems) {
+    const li = document.createElement('li');
+    li.className = 'feed-item';
+
+    const iconClass = getIconClass(item);
+    const icon      = getIcon(item);
+    const sizeStr   = item.size ? formatBytes(item.size) : '';
+    const timeStr   = formatTime(item.timestamp);
+    const dirClass  = item.direction || 'clip';
+
+    li.innerHTML = `
+      <div class="feed-icon ${iconClass}">${icon}</div>
+      <div class="feed-body">
+        <div class="feed-name" title="${escHtml(item.name)}">${escHtml(item.name)}</div>
+        <div class="feed-meta">
+          ${item.label ? `<span class="tag">${escHtml(item.label)}</span>` : ''}
+          ${sizeStr    ? `<span>${sizeStr}</span>` : ''}
+          ${item.duration ? `<span>${item.duration}ms</span>` : ''}
+        </div>
+        ${item.path && item.direction === 'incoming'
+          ? `<button class="feed-dl-btn" onclick="downloadFile('${escHtml(item.path)}')">Download</button>`
+          : ''}
+      </div>
+      <div class="feed-right">
+        <span class="feed-direction ${dirClass}">${dirClass === 'clip' ? 'CLIP' : dirClass === 'incoming' ? 'IN' : 'OUT'}</span>
+        <span class="feed-time">${timeStr}</span>
+      </div>
+    `;
+    feedList.appendChild(li);
+  }
+}
+
+function bindClearFeed() {
+  $('clear-feed-btn').addEventListener('click', () => {
+    state.feedItems = [];
+    renderFeed();
+  });
+}
+
+function downloadFile(filePath) {
+  const a = document.createElement('a');
+  a.href = `/download?path=${encodeURIComponent(filePath)}`;
+  a.click();
+}
+
+// ─── Stats ────────────────────────────────────────────────────────────────────
+function updateStats() {
+  statSent.textContent  = state.sentCount;
+  statRecv.textContent  = state.recvCount;
+  statBytes.textContent = formatBytes(state.totalBytes);
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+function toast(message, type = 'info', duration = 4000) {
+  const rack    = $('toast-rack');
+  const el      = document.createElement('div');
+  el.className  = `toast ${type}`;
+  el.textContent = message;
+  rack.appendChild(el);
+
+  setTimeout(() => {
+    el.classList.add('removing');
+    el.addEventListener('animationend', () => el.remove());
+  }, duration);
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function formatBytes(bytes) {
+  if (!bytes) return '0 B';
+  if (bytes < 1024)        return `${bytes} B`;
+  if (bytes < 1024 ** 2)   return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 ** 3)   return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+}
+
+function formatTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function truncate(str, max) {
+  return str && str.length > max ? str.slice(0, max) + '…' : str;
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+const EXT_MAP = {
+  doc:   ['.pdf','.doc','.docx','.xls','.xlsx','.ppt','.pptx','.txt','.csv'],
+  video: ['.mp4','.mkv','.mov','.avi','.wmv','.flv','.webm','.m4v'],
+  image: ['.jpg','.jpeg','.png','.gif','.webp','.bmp','.svg','.heic','.heif'],
+  audio: ['.mp3','.wav','.flac','.aac','.ogg','.m4a'],
+  archive:['.zip','.rar','.7z','.tar','.gz','.bz2'],
+  apk:   ['.apk','.aab'],
+};
+
+function getExt(name) {
+  const m = name.match(/\.[^.]+$/);
+  return m ? m[0].toLowerCase() : '';
+}
+
+function getCategory(name) {
+  const ext = getExt(name);
+  for (const [cat, exts] of Object.entries(EXT_MAP)) {
+    if (exts.includes(ext)) return cat;
+  }
+  return 'other';
+}
+
+function getIconClass(item) {
+  if (item.type === 'clip') return 'type-clip';
+  return 'type-' + getCategory(item.name || '');
+}
+
+// SVG icon strings keyed by category
+const SVG_ICONS = {
+  doc:     `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`,
+  video:   `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9" fill="#a78bfa" stroke="none"/></svg>`,
+  image:   `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f472b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`,
+  audio:   `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  archive: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>`,
+  apk:     `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18" stroke-width="3" stroke-linecap="round"/></svg>`,
+  clip:    `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>`,
+  other:   `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>`,
+};
+
+function getIcon(item) {
+  if (item.type === 'clip') return SVG_ICONS.clip;
+  const cat = getCategory(item.name || '');
+  return SVG_ICONS[cat] || SVG_ICONS.other;
+}
+
+function guessLabel(name) {
+  const cat = getCategory(name);
+  const labels = { doc:'Documents', video:'Videos', image:'Pictures', audio:'Music', archive:'Archives', apk:'APKs', other:'Downloads' };
+  return labels[cat] || 'Downloads';
+}
+</script>
+
+</body>
+</html>
